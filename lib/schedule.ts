@@ -151,6 +151,25 @@ interface CalendarDate {
   holiday: string;
 }
 
+/** Work around the upstream January 2027 typo without editing the vendored feed. */
+function correctCaltrainCalendarDates(dates: CalendarDate[]): CalendarDate[] {
+  // Caltrain lists modified service on Monday, January 18, not January 27:
+  // https://www.caltrain.com/media/38107#page=1
+  const holiday = "Martin Luther King Jr. Day";
+  const actualDate = "20270118";
+  const incorrectDate = "20270127";
+  const correctExceptions = new Set(
+    dates
+      .filter((row) => row.date === actualDate && row.holiday === holiday)
+      .map((row) => row.serviceId),
+  );
+  return dates.flatMap((row) => {
+    if (row.date !== incorrectDate || row.holiday !== holiday) return [row];
+    // Prefer the agency's correctly dated exception if a refresh includes both.
+    return correctExceptions.has(row.serviceId) ? [] : [{ ...row, date: actualDate }];
+  });
+}
+
 export interface FeedInfo {
   version: string | null;
   startDate: string | null;
@@ -290,12 +309,14 @@ export class Schedule {
       start: (row.start_date ?? "").trim(),
       end: (row.end_date ?? "").trim(),
     }));
-    this.calendarDates = tables.calendarDates.map((row) => ({
-      serviceId: row.service_id,
-      date: (row.date ?? "").trim(),
-      exceptionType: (row.exception_type ?? "").trim(),
-      holiday: (row.holiday_name ?? "").trim(),
-    }));
+    this.calendarDates = correctCaltrainCalendarDates(
+      tables.calendarDates.map((row) => ({
+        serviceId: row.service_id,
+        date: (row.date ?? "").trim(),
+        exceptionType: (row.exception_type ?? "").trim(),
+        holiday: (row.holiday_name ?? "").trim(),
+      })),
+    );
     const info = tables.feedInfo[0] ?? {};
     this.feed = {
       version: optional(info.feed_version),

@@ -108,6 +108,48 @@ describe("time helpers", () => {
   });
 });
 
+describe("Caltrain MLK Day 2027 feed correction", () => {
+  const makeSchedule = (calendarDates: string) => new Schedule(tablesFromCsv({
+    calendar: CALENDAR.replaceAll("20261231", "20270131"),
+    calendarDates: `service_id,date,holiday_name,exception_type
+${calendarDates}`,
+  }));
+
+  it("moves both the service addition and removal to Jan 18 without changing other holidays", () => {
+    const schedule = makeSchedule(`WK,20270127,Martin Luther King Jr. Day,2
+WE,20270127,Martin Luther King Jr. Day,1
+WK,20270127,Other event,1
+WK,20261224,Christmas Eve,2
+WE,20261224,Christmas Eve,1
+WK,20261225,Christmas Day,2
+WE,20261225,Christmas Day,1
+WK,20270101,New Year's Day,2
+WE,20270101,New Year's Day,1
+`);
+    expect(schedule.activeServiceIds("2027-01-18")).toEqual(["WE"]);
+    expect(schedule.dayInfo("2027-01-18").holiday).toBe("Martin Luther King Jr. Day");
+    expect(schedule.activeServiceIds("2027-01-27")).toEqual(["WK"]);
+    expect(schedule.dayInfo("2027-01-27").holiday).toBe("Other event");
+    for (const [date, holiday] of [
+      ["2026-12-24", "Christmas Eve"],
+      ["2026-12-25", "Christmas Day"],
+      ["2027-01-01", "New Year's Day"],
+    ]) {
+      expect(schedule.activeServiceIds(date)).toEqual(["WE"]);
+      expect(schedule.dayInfo(date).holiday).toBe(holiday);
+    }
+  });
+
+  it("leaves an already corrected source alone", () => {
+    const schedule = makeSchedule(`WK,20270118,Martin Luther King Jr. Day,2
+WE,20270118,Martin Luther King Jr. Day,1
+`);
+    expect(schedule.activeServiceIds("2027-01-18")).toEqual(["WE"]);
+    expect(schedule.activeServiceIds("2027-01-27")).toEqual(["WK"]);
+    expect(schedule.dayInfo("2027-01-27").holiday).toBeNull();
+  });
+});
+
 describe("schedule", () => {
   it("lists trains for a day with details", () => {
     const sf = data.resolveStation("sf");
